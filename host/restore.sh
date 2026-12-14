@@ -11,7 +11,7 @@ set -euo pipefail
 
 name="${1:?Usage: restore.sh <bundle-name> [--replace]}"
 replace=0
-[[ "${2:-}" == "--replace" ]] && replace=1
+if [[ "${2:-}" == "--replace" ]]; then replace=1; fi
 
 set -a
 . /etc/nme-headwind/env
@@ -49,7 +49,7 @@ if [[ -e volumes/db16 || -f .env ]]; then
   docker compose down || true
   mkdir "/srv/hmdm-prev-${ts}"
   for p in .env volumes harden; do
-    [[ -e "$p" ]] && mv "$p" "/srv/hmdm-prev-${ts}/"
+    if [[ -e "$p" ]]; then mv "$p" "/srv/hmdm-prev-${ts}/"; fi
   done
 fi
 

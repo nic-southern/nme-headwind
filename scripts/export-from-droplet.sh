@@ -45,7 +45,9 @@ if ((upload)) && [[ -z "$bucket" ]]; then
 fi
 
 ts="$(date -u +%Y%m%dT%H%M%SZ)"
-name="hmdm-export-${ts}$( ((final)) && echo -final ).tar.gz"
+suffix=""
+if ((final)); then suffix="-final"; fi
+name="hmdm-export-${ts}${suffix}.tar.gz"
 local_dir="${HOME}/nme-headwind-backups"
 mkdir -p "$local_dir"
 
@@ -117,4 +119,6 @@ fi
 echo
 echo "Done. Bundle name: ${name}"
 echo "Restore on the AWS host (SSM session):"
-echo "  sudo bash /opt/nme-headwind/host/restore.sh ${name}$( ((final)) && echo ' --replace' )"
+replace_flag=""
+if ((final)); then replace_flag=" --replace"; fi
+echo "  sudo bash /opt/nme-headwind/host/restore.sh ${name}${replace_flag}"
