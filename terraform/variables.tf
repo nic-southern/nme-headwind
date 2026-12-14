@@ -5,15 +5,13 @@ variable "region" {
 }
 
 variable "expected_account_id" {
-  description = "The plan fails if the credentials in use belong to another account."
+  description = "The plan fails if the credentials in use belong to another account. Set in terraform.tfvars (gitignored)."
   type        = string
-  default     = "649778978273"
 }
 
 variable "domain" {
-  description = "Public hostname of the Headwind panel and MQTT endpoint."
+  description = "Public hostname of the Headwind panel and MQTT endpoint. Set in terraform.tfvars (gitignored)."
   type        = string
-  default     = "mdm.manateebingo.com"
 }
 
 variable "instance_type" {

@@ -1,5 +1,5 @@
 output "elastic_ip" {
-  description = "Point the mdm.manateebingo.com A record here at cutover (Cloudflare: DNS only, grey cloud)."
+  description = "Point the MDM hostname's A record here at cutover (Cloudflare: DNS only, grey cloud)."
   value       = aws_eip.mdm.public_ip
 }
 
