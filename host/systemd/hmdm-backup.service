@@ -1,0 +1,9 @@
+[Unit]
+Description=Headwind MDM nightly pg_dump to S3
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nme-headwind/host/backup-db.sh
+Nice=10
