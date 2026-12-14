@@ -6,3 +6,7 @@ tfplan
 crash.log
 .env
 *.tar.gz
+terraform.tfvars
+*.auto.tfvars
+backend.tf
+.envrc

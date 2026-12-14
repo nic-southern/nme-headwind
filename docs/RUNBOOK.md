@@ -1,15 +1,21 @@
 # Headwind MDM: DigitalOcean droplet → AWS runbook
 
-Plan: <https://claude.ai/artifact/YQPiviLY5BtAwJoMJSvyNS>
-
 Every step marked **APPROVAL** creates, changes or deletes something. Run it
-only after Nic has said go for that step. Commands are for the fish shell on
-Nic's machine, from the repo root (`~/git/nme-headwind`), with the same AWS
-credentials used for `~/git/sirenia-aws` (account 649778978273, us-east-1).
+only after the owner has said go for that step. Commands are for the fish
+shell on the operator's machine, from the repo root, with AWS credentials for
+the target account (us-east-1).
+
+This repo is public. Account IDs, hostnames and IPs live only in gitignored
+files (`terraform/terraform.tfvars`, `terraform/backend.tf`) and in your shell:
+
+```fish
+set -x MDM_DROPLET root@<droplet-ip>     # the current DigitalOcean host
+set -x MDM_HOST <mdm-hostname>           # the panel hostname, e.g. mdm.example.com
+```
 
 | | Droplet (today) | AWS (target) |
 | --- | --- | --- |
-| Host | 174.138.69.155, Ubuntu 22.04 | EC2 t3a.small, Ubuntu 24.04, Elastic IP |
+| Host | DigitalOcean droplet, Ubuntu 22.04 | EC2 t3a.small, Ubuntu 24.04, Elastic IP |
 | Stack dir | `/opt/hmdm-docker` | `/srv/hmdm` (compose + `.env` + `volumes/`) |
 | Postgres | 12-alpine (EOL), published on 127.0.0.1:5432 | 16-alpine, not published |
 | Shell | `ssh root@…` | `aws ssm start-session` (no port 22, no key pair) |
@@ -18,18 +24,19 @@ credentials used for `~/git/sirenia-aws` (account 649778978273, us-east-1).
 | TLS renewal | by hand | `hmdm-cert-renew.timer` (Mon/Thu 4:30 AM CT) |
 | OS patches | by hand | unattended-upgrades daily + Patch Manager Tue 4 AM CT (reboots if needed) |
 
-## 0. One-time setup on Nic's machine
+## 0. One-time setup on the operator's machine
 
 ```fish
-cd ~/git/nme-headwind
 paru -S --needed aws-session-manager-plugin   # for aws ssm start-session
-aws sts get-caller-identity --query Account --output text   # expect 649778978273
+aws sts get-caller-identity --query Account --output text
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+# set expected_account_id (the account above) and domain ($MDM_HOST)
 ```
 
 Optional, to keep state in S3 instead of a local `terraform.tfstate`:
 
 ```fish
-cp terraform/backend.tf.example terraform/backend.tf
+cp terraform/backend.tf.example terraform/backend.tf   # gitignored
 aws s3 ls | grep terraform-state        # put that bucket name in backend.tf
 ```
 
@@ -64,7 +71,7 @@ terraform -chdir=terraform apply tfplan
 
 Creates: a dedicated VPC + public subnet (no NAT), security group (443, 31000,
 and 80 for Let's Encrypt renewals; no 22), instance role (SSM + this bucket
-only), S3 bucket `nme-headwind-649778978273`, the t3a.small with an encrypted
+only), S3 bucket `nme-headwind-<account-id>`, the t3a.small with an encrypted
 20 GB gp3 root volume, Elastic IP, DLM snapshot policy and the Patch Manager
 window. First boot installs Docker, a 1 GB swap file, AWS CLI, the host scripts
 and timers. It does **not** start Headwind.
@@ -97,26 +104,26 @@ sudo bash /opt/nme-headwind/host/restore.sh hmdm-export-20261215T150000Z.tar.gz
 counts for devices, configurations, applications, applicationversions and
 users against the droplet, and stops before starting Headwind if any differ.
 
-Tests, from Nic's machine, by pointing only this PC at the Elastic IP:
+Tests, from the operator's machine, by pointing only this PC at the Elastic IP:
 
 ```fish
 set EIP (terraform -chdir=terraform output -raw elastic_ip)
-echo "$EIP mdm.manateebingo.com" | sudo tee -a /etc/hosts
+echo "$EIP $MDM_HOST" | sudo tee -a /etc/hosts
 ```
 
-- [ ] `https://mdm.manateebingo.com` loads with a valid certificate (copied from the droplet, valid to Feb 4 2027) and admin login works
+- [ ] `https://$MDM_HOST` loads with a valid certificate (copied from the droplet) and admin login works
 - [ ] Devices shows all 18 tablets, Applications and Configurations look right
-- [ ] An APK in use downloads: `curl -sI https://mdm.manateebingo.com/files/<file>.apk` → 200
+- [ ] An APK in use downloads: `curl -sI https://$MDM_HOST/files/<file>.apk` → 200
 - [ ] MQTT port is open: `nc -vz $EIP 31000`
-- [ ] No Tomcat version on error pages: `curl -s https://mdm.manateebingo.com/nope | grep -c Tomcat` → 0
+- [ ] No Tomcat version on error pages: `curl -s https://$MDM_HOST/nope | grep -c Tomcat` → 0
 - [ ] On the host: heap cap applied `sudo docker compose -f /srv/hmdm/docker-compose.yaml exec hmdm sh -c 'cat /proc/1/cmdline | tr "\0" " "' | grep -o Xmx768m`, and `free -m` leaves headroom
-- [ ] On the host: `sudo systemctl start hmdm-backup && aws s3 ls s3://nme-headwind-649778978273/pg/`
+- [ ] On the host: `sudo systemctl start hmdm-backup && aws s3 ls s3://$BUCKET/pg/` (on the host, `BUCKET` is in `/etc/nme-headwind/env`)
 - [ ] On the host: `systemctl list-timers 'hmdm-*'` shows both timers
 
 Remove the hosts entry afterwards:
 
 ```fish
-sudo sed -i '/mdm.manateebingo.com/d' /etc/hosts
+sudo sed -i "/$MDM_HOST/d" /etc/hosts
 ```
 
 Do not change anything important in the AWS copy's admin UI: the cutover
@@ -129,7 +136,7 @@ to one tablet from the panel), so a later push problem isn't blamed on AWS.
 
 About 1 hour, outside site hours.
 
-**A day ahead:** in Cloudflare, set the TTL of the `mdm.manateebingo.com` A
+**A day ahead:** in Cloudflare, set the TTL of the MDM hostname's A
 record to 60 seconds. Keep it **DNS only (grey cloud)**: MQTT on 31000 and the
 origin's own Let's Encrypt certificate don't work through the proxy.
 
@@ -145,17 +152,17 @@ origin's own Let's Encrypt certificate don't work through the proxy.
    aws ssm start-session --target $IID
    sudo bash /opt/nme-headwind/host/restore.sh hmdm-export-<time>-final.tar.gz --replace
    ```
-3. In Cloudflare, point the `mdm.manateebingo.com` A record at `$EIP`.
-4. Check from outside: `dig +short mdm.manateebingo.com @1.1.1.1` shows `$EIP`,
+3. In Cloudflare, point the MDM hostname's A record at `$EIP`.
+4. Check from outside: `dig +short $MDM_HOST @1.1.1.1` shows `$EIP`,
    and the panel loads with a valid certificate.
-5. Watch Devices → last online over 30–60 minutes. All 18 should check in.
+5. Watch Devices → last online over 30–60 minutes. Every enrolled tablet should check in.
    Send a test push to one tablet.
 
 **Rollback** (if tablets don't reconnect within the hour): point the A record
-back to `174.138.69.155`, then start the droplet's Headwind:
+back to the droplet's IP, then start the droplet's Headwind:
 
 ```fish
-ssh root@174.138.69.155 'cd /opt/hmdm-docker && docker compose start hmdm'
+ssh $MDM_DROPLET 'cd /opt/hmdm-docker && docker compose start hmdm'
 ```
 
 The droplet is untouched apart from the stopped container. Changes made on AWS
@@ -163,14 +170,9 @@ after cutover would be lost on rollback.
 
 **After cutover:**
 - Raise the Cloudflare TTL back to Auto.
-- The manatee-pulltabs publish scripts (`publish-to-headwind.sh`,
-  `publish-wireguard.sh`, `publish-adb-helper.sh`) and the **Android Headwind**
-  workflow promote APKs by SSHing to `root@mdm.manateebingo.com` and running
-  psql in `/opt/hmdm-docker`. That path doesn't exist on AWS (no SSH). They
-  need to switch to the Headwind REST API or to SSM Run Command calling
-  `/opt/nme-headwind/host/hmdm-sql.sh --b64 …`, and the `MDM_SSH_KEY` secret
-  (Nic's personal key) comes off GitHub. Until then, run the SQL by hand in an
-  SSM session with `sudo /opt/nme-headwind/host/hmdm-sql.sh < promote.sql`.
+- APK publishing must not rely on SSH to the MDM host (there is none on
+  AWS). Use the Headwind REST API; for one-off SQL, use an SSM session with
+  `sudo /opt/nme-headwind/host/hmdm-sql.sh < file.sql`.
 - Delete the bundles once happy: `aws s3 rm --recursive s3://$BUCKET/migration/`
   (they also expire after 14 days).
 
@@ -206,8 +208,9 @@ major upgrade needs a dump and restore, not just a tag change.
 **Restore from a nightly dump:**
 
 ```sh
-aws s3 ls s3://nme-headwind-649778978273/pg/
-aws s3 cp s3://nme-headwind-649778978273/pg/hmdm-<time>.dump /var/tmp/hmdm.dump
+set -a; . /etc/nme-headwind/env; set +a
+aws s3 ls s3://$BUCKET/pg/
+aws s3 cp s3://$BUCKET/pg/hmdm-<time>.dump /var/tmp/hmdm.dump
 cd /srv/hmdm && sudo docker compose stop hmdm
 sudo docker compose exec -T postgresql pg_restore -U hmdm -d hmdm --clean --if-exists < /var/tmp/hmdm.dump
 sudo docker compose start hmdm

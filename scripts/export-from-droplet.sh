@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # Export Headwind MDM from the DigitalOcean droplet and upload the bundle to
-# s3://<bucket>/migration/. Run on Nic's machine (needs root SSH to the
-# droplet and AWS credentials for account 649778978273). Works from fish:
+# s3://<bucket>/migration/. Run on the operator's machine (needs root SSH to
+# the droplet and AWS credentials for the target account). The droplet comes
+# from --host or $MDM_DROPLET (e.g. root@203.0.113.10). Works from fish:
 #
+#   set -x MDM_DROPLET root@<droplet-ip>
 #   bash scripts/export-from-droplet.sh --bucket (terraform -chdir=terraform output -raw bucket)
 #   bash scripts/export-from-droplet.sh --bucket ... --final   # cutover: stops hmdm on the droplet first
 #
 # Without --final the droplet keeps running (rehearsal / test copy).
 # With --final the droplet's hmdm container is left STOPPED so no device
 # check-in is lost between the dump and DNS cutover. Rollback = start it again:
-#   ssh root@174.138.69.155 'cd /opt/hmdm-docker && docker compose start hmdm'
+#   ssh $MDM_DROPLET 'cd /opt/hmdm-docker && docker compose start hmdm'
 #
 # Writes nothing on the droplet except a temporary bundle under /root, which
 # is removed after download. A local copy stays in ~/nme-headwind-backups/.
 set -euo pipefail
 
-host="root@174.138.69.155"
+host="${MDM_DROPLET:-}"
 remote_dir="/opt/hmdm-docker"
 bucket=""
 final=0
@@ -27,10 +29,15 @@ while (($#)); do
     --bucket) bucket="$2"; shift 2 ;;
     --final) final=1; shift ;;
     --no-upload) upload=0; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+if [[ -z "$host" ]]; then
+  echo "Set MDM_DROPLET=root@<droplet-ip> or pass --host." >&2
+  exit 2
+fi
 
 if ((upload)) && [[ -z "$bucket" ]]; then
   echo "Pass --bucket <name> (terraform output bucket), or --no-upload for a local backup only." >&2
@@ -38,7 +45,9 @@ if ((upload)) && [[ -z "$bucket" ]]; then
 fi
 
 ts="$(date -u +%Y%m%dT%H%M%SZ)"
-name="hmdm-export-${ts}$( ((final)) && echo -final ).tar.gz"
+suffix=""
+if ((final)); then suffix="-final"; fi
+name="hmdm-export-${ts}${suffix}.tar.gz"
 local_dir="${HOME}/nme-headwind-backups"
 mkdir -p "$local_dir"
 
@@ -110,4 +119,6 @@ fi
 echo
 echo "Done. Bundle name: ${name}"
 echo "Restore on the AWS host (SSM session):"
-echo "  sudo bash /opt/nme-headwind/host/restore.sh ${name}$( ((final)) && echo ' --replace' )"
+replace_flag=""
+if ((final)); then replace_flag=" --replace"; fi
+echo "  sudo bash /opt/nme-headwind/host/restore.sh ${name}${replace_flag}"

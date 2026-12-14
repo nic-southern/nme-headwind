@@ -1,10 +1,10 @@
-# Copy to backend.tf to keep state in S3 instead of a local terraform.tfstate.
-# Reusing the existing sirenia state bucket with its own key keeps this stack
-# separate from the sirenia stacks. Find the bucket name with:
+# Copy to backend.tf (gitignored) to keep state in S3 instead of a local
+# terraform.tfstate. An existing state bucket works; the key keeps this stack
+# separate. Find candidates with:
 #   aws s3 ls | grep terraform-state
 terraform {
   backend "s3" {
-    bucket       = "sirenia-terraform-state-CHANGE-ME"
+    bucket       = "YOUR-STATE-BUCKET"
     key          = "nme-headwind/production.tfstate"
     region       = "us-east-1"
     encrypt      = true
