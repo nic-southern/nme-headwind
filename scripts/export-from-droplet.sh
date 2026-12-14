@@ -68,20 +68,22 @@ set -a; . ./.env; set +a
 
 if [[ "$final" == "1" ]]; then
   echo "Stopping hmdm (Postgres keeps running for the dump)"
-  $dc stop hmdm
+  $dc stop hmdm </dev/null
 fi
 
 stage="$(mktemp -d /root/hmdm-export.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 
-$dc exec -T postgresql pg_dump -U "$SQL_USER" -d "$SQL_BASE" -Fc >"$stage/hmdm.dump"
+# Every docker command gets </dev/null: this script arrives on stdin, and
+# "docker compose exec" would otherwise read (and eat) the rest of it.
+$dc exec -T postgresql pg_dump -U "$SQL_USER" -d "$SQL_BASE" -Fc >"$stage/hmdm.dump" </dev/null
 
 $dc exec -T postgresql psql -U "$SQL_USER" -d "$SQL_BASE" -At -F' ' -c "
   select 'devices', count(*) from devices
   union all select 'configurations', count(*) from configurations
   union all select 'applications', count(*) from applications
   union all select 'applicationversions', count(*) from applicationversions
-  union all select 'users', count(*) from users" >"$stage/counts.txt"
+  union all select 'users', count(*) from users" >"$stage/counts.txt" </dev/null
 
 cp .env "$stage/env"
 mkdir -p "$stage/harden"
@@ -89,7 +91,7 @@ if [[ -f harden/server.xml ]]; then
   cp harden/server.xml "$stage/harden/server.xml"
 else
   echo "WARNING: harden/server.xml missing; exporting the image's server.xml" >&2
-  docker cp "$($dc ps -aq hmdm)":/usr/local/tomcat/conf/server.xml "$stage/harden/server.xml"
+  docker cp "$($dc ps -aq hmdm </dev/null)":/usr/local/tomcat/conf/server.xml "$stage/harden/server.xml" </dev/null
 fi
 
 tar --numeric-owner -czf "/root/${name}" \
