@@ -1,0 +1,70 @@
+# Headwind MDM on the AWS host. Lives at /srv/hmdm/docker-compose.yaml
+# (copied there by host/sync-config.sh). Data stays in /srv/hmdm/volumes and
+# secrets in /srv/hmdm/.env, which the droplet export provides.
+#
+# Based on h-mdm/hmdm-docker v0.1.8 (the droplet's version), with these changes:
+#   - postgres:12-alpine -> postgres:16-alpine, not published on the host
+#   - restart: unless-stopped on both services
+#   - Java heap capped (CATALINA_OPTS) for a 2 GB instance
+#   - certbot is not a compose service; host/renew-cert.sh runs it from a timer
+#   - Tomcat server.xml with the error-page hardening from the droplet
+#   - log rotation
+name: hmdm
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgresql:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SQL_USER}
+      POSTGRES_PASSWORD: ${SQL_PASS}
+      POSTGRES_DB: ${SQL_BASE}
+    volumes:
+      - ./volumes/db16:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SQL_USER} -d ${SQL_BASE}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    shm_size: 128mb
+    logging: *logging
+
+  hmdm:
+    # Same image as the droplet. Bump deliberately, after the move.
+    image: headwindmdm/hmdm:0.1.8
+    restart: unless-stopped
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    ports:
+      - "443:8443"
+      - "31000:31000"
+    volumes:
+      - ./volumes/work:/usr/local/tomcat/work
+      - ./volumes/letsencrypt:/etc/letsencrypt
+      - ./volumes/hmdm-config:/usr/local/tomcat/conf/Catalina/localhost
+      - ./volumes/webapps:/usr/local/tomcat/webapps
+      - ./harden/server.xml:/usr/local/tomcat/conf/server.xml:ro
+    environment:
+      SQL_HOST: postgresql
+      SQL_USER: ${SQL_USER}
+      SQL_BASE: ${SQL_BASE}
+      SQL_PASS: ${SQL_PASS}
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      LOCAL_IP: ${LOCAL_IP}
+      PROTOCOL: ${PROTOCOL}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      SHARED_SECRET: ${SHARED_SECRET}
+      HMDM_VARIANT: ${HMDM_VARIANT}
+      DOWNLOAD_CREDENTIALS: ${DOWNLOAD_CREDENTIALS}
+      HMDM_URL: ${HMDM_URL}
+      CLIENT_VERSION: ${CLIENT_VERSION}
+      FORCE_RECONFIGURE: ${FORCE_RECONFIGURE}
+      CATALINA_OPTS: ${CATALINA_OPTS:--Xms256m -Xmx768m -XX:+ExitOnOutOfMemoryError}
+    logging: *logging

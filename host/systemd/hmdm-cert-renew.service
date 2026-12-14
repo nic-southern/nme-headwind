@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the Headwind MDM Let's Encrypt certificate if due
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nme-headwind/host/renew-cert.sh

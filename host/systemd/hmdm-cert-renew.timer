@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Headwind MDM certificate twice a week (4:30 AM Central)
+
+[Timer]
+OnCalendar=Mon,Thu *-*-* 04:30:00 America/Chicago
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
