@@ -82,7 +82,7 @@ docker compose exec -T postgresql psql -U "$SQL_USER" -d "$SQL_BASE" -q -c 'ANAL
 echo ">>> Row counts (droplet vs here)"
 fail=0
 while read -r table expected; do
-  got="$(docker compose exec -T postgresql psql -U "$SQL_USER" -d "$SQL_BASE" -At -c "select count(*) from ${table}")"
+  got="$(docker compose exec -T postgresql psql -U "$SQL_USER" -d "$SQL_BASE" -At -c "select count(*) from ${table}" </dev/null)"
   printf '  %-22s droplet=%-6s aws=%s\n' "$table" "$expected" "$got"
   [[ "$got" == "$expected" ]] || fail=1
 done <"$work/x/counts.txt"
