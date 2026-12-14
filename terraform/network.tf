@@ -67,7 +67,7 @@ resource "aws_vpc_security_group_ingress_rule" "mqtt" {
 resource "aws_vpc_security_group_ingress_rule" "acme_http" {
   count             = var.allow_http_for_acme ? 1 : 0
   security_group_id = aws_security_group.mdm.id
-  description       = "Let's Encrypt HTTP-01 (certbot only listens during renewal)"
+  description       = "Lets Encrypt HTTP-01 (certbot only listens during renewal)"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
@@ -76,7 +76,7 @@ resource "aws_vpc_security_group_ingress_rule" "acme_http" {
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.mdm.id
-  description       = "Package updates, SSM, S3, Docker Hub, Let's Encrypt"
+  description       = "Package updates, SSM, S3, Docker Hub, Lets Encrypt"
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
