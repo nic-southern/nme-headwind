@@ -1,7 +1,7 @@
 # Copy to backend.tf (gitignored) to keep state in S3 instead of a local
 # terraform.tfstate. An existing state bucket works; the key keeps this stack
 # separate. Find candidates with:
-#   aws s3 ls | grep terraform-state
+#   aws s3 ls | grep -E "tfstate|terraform-state"
 terraform {
   backend "s3" {
     bucket       = "YOUR-STATE-BUCKET"

@@ -37,7 +37,7 @@ Optional, to keep state in S3 instead of a local `terraform.tfstate`:
 
 ```fish
 cp terraform/backend.tf.example terraform/backend.tf   # gitignored
-aws s3 ls | grep terraform-state        # put that bucket name in backend.tf
+aws s3 ls | grep -E "tfstate|terraform-state"        # put that bucket name in backend.tf
 ```
 
 ## 1. Back up the droplet — **APPROVAL** (plan step 1)
