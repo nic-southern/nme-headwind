@@ -49,8 +49,14 @@ resource "aws_instance" "mdm" {
     ignore_changes = [ami, user_data]
   }
 
-  # The bootstrap pulls config/ from S3 on first boot.
-  depends_on = [aws_s3_object.config, aws_iam_role_policy.instance_s3]
+  # First boot needs outbound access (apt, snap, S3, SSM) and the config/
+  # files in S3. Without the egress rule the bootstrap fails silently.
+  depends_on = [
+    aws_s3_object.config,
+    aws_iam_role_policy.instance_s3,
+    aws_vpc_security_group_egress_rule.all,
+    aws_route_table_association.public,
+  ]
 }
 
 resource "aws_eip" "mdm" {
